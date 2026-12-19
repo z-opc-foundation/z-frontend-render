@@ -1,6 +1,6 @@
 {
   "name": "@yuku123/z-frontend-render",
-  "version": "1.4.4",
+  "version": "1.5.0",
   "type": "module",
   "description": "平台共享前端渲染引擎: schema → antd/echarts 渲染 + 12 栏栅格布局编辑 + 字段类型注册表 (z-report / z-lc 共用)",
   "main": "dist/index.js",
@@ -49,6 +49,10 @@
     "./materials": {
       "types": "./dist/designer/materials/index.d.ts",
       "default": "./dist/materials.js"
+    },
+    "./viz": {
+      "types": "./dist/viz/index.d.ts",
+      "default": "./dist/viz.js"
     }
   },
   "files": [

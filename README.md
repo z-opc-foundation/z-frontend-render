@@ -55,8 +55,9 @@
 
 | 入口 | 给谁 | 出口 | 需要的 peer |
 |------|------|------|-------------|
-| `@yuku123/z-frontend-render` | z-report：schema → 看板/图表 | `UniversalRenderer`（同时是 default 出口）、`BUILTIN_WIDGETS`、四个内置部件、`WidgetShell`、`buildChartOption` / `stripRenderMeta` / `isRenderMetaKey` / `DEFAULT_PALETTE`、`useChart`、栅格工具、`contract/view` 全部类型 | `react` `react-dom` `antd`，图表那半另需 `echarts` |
+| `@yuku123/z-frontend-render` | z-report：schema → 看板/图表 | `UniversalRenderer`（同时是 default 出口）、`BUILTIN_WIDGETS`、四个内置部件、`WidgetShell`、`buildChartOption` / `stripRenderMeta` / `isRenderMetaKey` / `DEFAULT_PALETTE`、`useChart`、`VizChartWidget`、栅格工具、`contract/view` 全部类型 | `react` `react-dom` `antd`，图表那半另需 `echarts` |
 | `@yuku123/z-frontend-render/fields` | z-lc：字段注册表 + 运行时值转换 | `createWorkspaceContext` / `resolveField` / `resolveEntityFields` / `readFieldValue` / `registerFieldDefinition` / `getFieldDefinition` / `listFieldDefinitions` / `buildDescriptorIndex` / `DEFAULT_DESCRIPTORS` / `systemFieldDefs` / `isSystemField` / `SYSTEM_FIELD_CODES` / `pickLabelField`、`defaults` 7 项、`coerce` 8 项、`columnRules` 3 项、`definitions/shared`（`ClampedText` / `NullCell` / `inlineKeyHandlers` / `editorFillStyle`）、`contract/field` 全部类型 | `react` `react-dom` `antd` `dayjs` `@ant-design/icons` |
+| `@yuku123/z-frontend-render/viz` | 自研零依赖图表引擎（Canvas 2D，不引 ECharts） | `VizChart`（吃同一份宽松 `ChartOption`）、`normalizeOption` / `layoutChart` / `pieLayout` / `paint` / `niceScale` / `niceStep` / `formatTick` / `formatValue` / `seriesColor` / `hitTestCartesian` / `hitTestPie` / `tooltipModel` / `DEFAULT_VIZ_THEME` 及对应类型 | 仅 `react` `react-dom`（Canvas 2D 原生，零第三方图表依赖） |
 
 `@dnd-kit/*` 目前是**预留**：peer 里声明了、`vite.lib.config.ts` 也把它们外部化了，但 `src/` 里
 零引用 —— 拖动配置（`LayoutEditor`）还没落地，见文末待办。
@@ -163,6 +164,12 @@ z-frontend-render/
 │   ├── charts/
 │   │   ├── option.ts         # buildChartOption / stripRenderMeta / isRenderMetaKey / DEFAULT_PALETTE
 │   │   └── useChart.ts       # echarts 实例生命周期（懒 import）
+│   ├── viz/                  # 自研零依赖图表引擎（./viz 出口）
+│   │   ├── scale.ts          # nice tick / 线性映射 / 数值格式化
+│   │   ├── model.ts          # ECharts 宽松 option → 内部归一模型
+│   │   ├── layout.ts         # 模型 → 像素几何 + 命中测试
+│   │   ├── paint.ts          # Canvas 2D 绘制 + tooltip 模型
+│   │   └── VizChart.tsx      # React 组件（Canvas + ResizeObserver + DOM tooltip）
 │   ├── layout/grid.ts        # 12 栏栅格算术，与 z-report 后端的布局单位一致
 │   ├── fields/
 │   │   ├── index.ts  types.ts  registry.ts  defaults.ts  coerce.ts  columnRules.ts
@@ -171,7 +178,7 @@ z-frontend-render/
 │                              # + readme-claims.test.ts（README 定量主张自守卫）
 ├── playground/               # 独立调试台：Playground.tsx / main.tsx / index.html，不依赖后端
 ├── vite.config.ts            # playground 用：root = playground, port 5399
-├── vite.lib.config.ts        # 库构建用：两入口、ES only、peer 全部 external
+├── vite.lib.config.ts        # 库构建用：多入口（index/fields/tree/designer/viz/materials）、ES only、peer 全部 external
 ├── vitest.config.ts          # environment jsdom + setupFiles src/test/setup.ts
 ├── tsconfig.json             # strict + noUnusedLocals + noUncheckedIndexedAccess + verbatimModuleSyntax
 ├── tsconfig.build.json       # emitDeclarationOnly → dist
@@ -189,7 +196,7 @@ z-frontend-render/
 |------|------|
 | 语言 | TypeScript `^5.9.3`，`strict` + `noUncheckedIndexedAccess` + `noUnusedLocals`/`noUnusedParameters` + `verbatimModuleSyntax` |
 | UI | antd（peer `>=5.29.0 \|\| ^6.0.0`，devDep `^6.3.3`）· `@ant-design/icons >=5.0.0`（可选 peer） |
-| 图表 | ECharts `^5.0.0`（可选 peer，运行时懒 import；不引类型包，`ChartOption` 是宽松形状） |
+| 图表 | ECharts `^5.0.0`（可选 peer，运行时懒 import；不引类型包，`ChartOption` 是宽松形状）；另有 `/viz` 自研 Canvas 2D 引擎（`VizChart` + `VizChartWidget`，零第三方依赖，可 `widgetRenderers` 注入替换内置图表） |
 | 运行时 | React `>=18.0.0`（devDep `^19.2.0`） |
 | 日期 | dayjs `>=1.11.0`（可选 peer，只在 `/fields` 侧用到） |
 | 构建 | Vite `^6.2.0`（`build.lib` 双入口，ES only）+ `tsc` 出声明；`type: module` |

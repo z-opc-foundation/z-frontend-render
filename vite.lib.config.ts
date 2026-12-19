@@ -37,6 +37,8 @@ export default defineConfig({
         fields: 'src/fields/index.ts',
         tree: 'src/tree/index.ts',
         designer: 'src/designer/index.ts',
+        // 自研零依赖图表引擎单独出包：只有需要 Canvas 图表的一方装上，不拖累其它消费面
+        viz: 'src/viz/index.ts',
         // 物料库单独出包：运行态页面只需要物料，不该为此背上整个设计器
         materials: 'src/designer/materials/index.tsx',
       },
