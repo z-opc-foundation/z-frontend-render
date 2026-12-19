@@ -3,13 +3,14 @@ import { describe, expect, it, vi } from 'vitest'
 import type { ChartType, RenderData, WidgetOption } from '../contract/view'
 import UniversalRenderer from './UniversalRenderer'
 
-// jsdom 没有 canvas, echarts 真跑不起来; 桩掉 init 顺带断言"喂给 echarts 的 option 长什么样"
-const echarts = vi.hoisted(() => {
-  const setOption = vi.fn()
-  const init = vi.fn(() => ({ setOption, resize: vi.fn(), dispose: vi.fn() }))
-  return { init, setOption }
-})
-vi.mock('echarts', () => ({ init: echarts.init }))
+// 图表能力已隔离到 @yuku123/z-frontend-chart：渲染仓只负责分发与兜底，桩掉自研图表部件看是否被派到
+const chartStub = vi.hoisted(() => ({ rendered: [] as unknown[] }))
+vi.mock('@yuku123/z-frontend-chart/react', () => ({
+  VizChartWidget: ({ option }: { option: unknown }) => {
+    chartStub.rendered.push(option)
+    return <div data-testid="chart-widget" />
+  },
+}))
 
 const barOption: WidgetOption = {
   _widgetType: 'BAR',
@@ -48,11 +49,8 @@ describe('UniversalRenderer 分发', () => {
     expect(t1.getAllByText('城市')).toHaveLength(2)
     expect(t1.getByText('杭州')).toBeInTheDocument()
 
-    await waitFor(() => expect(echarts.init).toHaveBeenCalledTimes(1))
-    const [option] = echarts.setOption.mock.calls[0] as [{ xAxis: { data: string[] }; _widgetType?: string }]
-    expect(option.xAxis.data).toEqual(['华东', '华南'])
-    // 渲染器元信息绝不能漏进 echarts
-    expect(option._widgetType).toBeUndefined()
+    await waitFor(() => expect(screen.getByTestId('chart-widget')).toBeInTheDocument())
+    expect(chartStub.rendered[chartStub.rendered.length - 1]).toMatchObject({ _widgetType: 'BAR' })
   })
 
   it('RAW 走结构树分支, 不会被当成 echarts 图表兜底渲染', () => {
@@ -83,8 +81,9 @@ describe('UniversalRenderer 分发', () => {
     )
     expect(within(screen.getByTestId('widget-a')).getAllByText('数量')).toHaveLength(2)
 
-    // 后端新增了图表类型、引擎还没跟上时: 按 echarts 图表渲染, 而不是白屏
+    // 后端新增了图表类型、引擎还没跟上时: 按图表部件兜底渲染, 而不是白屏
     const scatter = { _widgetType: 'SCATTER' as unknown as ChartType, xAxis: [1, 2], series: [{ type: 'scatter', data: [[1, 2]] }] }
+    chartStub.rendered.length = 0
     render(
       <UniversalRenderer
         renderData={{
@@ -93,7 +92,8 @@ describe('UniversalRenderer 分发', () => {
         }}
       />,
     )
-    await waitFor(() => expect(echarts.init).toHaveBeenCalledTimes(1))
+    await waitFor(() => expect(screen.getByTestId('chart-widget')).toBeInTheDocument())
+    expect(chartStub.rendered[chartStub.rendered.length - 1]).toBe(scatter)
   })
 
   it('widgetRenderers 可以注册或覆盖一种 ChartType', () => {

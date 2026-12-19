@@ -141,7 +141,7 @@ export interface TableColumn {
 
 /**
  * 单 widget 的渲染产物: 后端在原 option 上包 `_widgetType` / `_title` 用于分发。
- * `_` 前缀键是渲染器元信息, 喂给 echarts 前必须剥掉 (见 charts/option.ts)。
+ * `_` 前缀键是渲染器元信息, 喂给图表引擎前必须剥掉 (见 @yuku123/z-frontend-chart/echarts 的 option.ts)。
  *
  * 一个带索引签名的宽接口, 而不是 kpi/table/chart 三个类型的联合: option 本身就是后端拼出来的
  * blob, 联合类型只会让分发处到处 `as`。已知字段在此列明, 其余键按 echarts option 原样透传。

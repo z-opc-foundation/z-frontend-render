@@ -14,12 +14,10 @@ import type { RenderData, WidgetOption } from '../contract/view'
  * 全跑一遍, 断言控制台里没有 "deprecated"。
  */
 
-const echarts = vi.hoisted(() => {
-  const setOption = vi.fn()
-  const init = vi.fn(() => ({ setOption, resize: vi.fn(), dispose: vi.fn() }))
-  return { init, setOption }
-})
-vi.mock('echarts', () => ({ init: echarts.init }))
+// 图表能力已隔离到 @yuku123/z-frontend-chart：桩掉自研图表部件，本用例只管 antd 弃用告警
+vi.mock('@yuku123/z-frontend-chart/react', () => ({
+  VizChartWidget: () => null,
+}))
 
 let warnings: string[] = []
 let errorSpy: ReturnType<typeof vi.spyOn>

@@ -3,7 +3,10 @@
 > 平台共享的**前端渲染引擎** —— 后端产出 schema，前端只负责把它变成能看的界面（npm 包 `@yuku123/z-frontend-render`）
 
 一人公司基座里"渲染"这件事只做一遍：z-report（报表看板）与 z-lc（低代码）共用同一套部件分发、
-12 栏栅格算术、ECharts 适配与字段类型注册表，两边不再各写一份 antd / echarts 拼装代码。
+12 栏栅格算术与字段类型注册表，两边不再各写一份 antd 拼装代码。
+图表能力（自研 Canvas 引擎 + ECharts 适配 + `ChartOption` 契约）已彻底隔离到独立包
+[`@yuku123/z-frontend-chart`](https://github.com/z-opc-foundation/z-frontend-chart)，本包通过
+`@yuku123/z-frontend-chart/react` 的自研 Canvas 图表部件 `VizChartWidget` 作为内置图表，不再直接依赖 echarts。
 
 设计前提只有一条：**后端是唯一事实源**。视图形状由 Java 侧决定（`z-report` 的 `z-report-render`
 里那 6 个 `*OptionBuilder`、`z-lc` 的 `FieldTypeHandler`），本包只做 `option → 组件` 的分发与
@@ -22,7 +25,7 @@
 | **发布口径** | `publishConfig.registry = https://registry.npmjs.org/` + `access: public`；`files: ["dist", "src"]`（契约镜像连源码一起上包） |
 | **入口（exports）** | `.` → `dist/index.js` / `dist/index.d.ts`；`./fields` → `dist/fields.js`（types 落 `dist/fields/index.d.ts`） |
 | **产物形态** | 只有 ESM：`vite build --config vite.lib.config.ts`（`formats: ['es']`、`target: es2020`、sourcemap）+ `tsc -p tsconfig.build.json` 出声明；**无 CJS 产物** |
-| **peer 口径** | `react` / `react-dom` `>=18.0.0`、`antd` `>=5.29.0 || ^6.0.0` 三者**必需**；`echarts ^5.0.0`、`dayjs >=1.11.0`、`@ant-design/icons >=5.0.0`、`@dnd-kit/*` 标 `optional` |
+| **peer 口径** | `react` / `react-dom` `>=18.0.0`、`antd` `>=5.29.0 || ^6.0.0` 三者**必需**；`dayjs >=1.11.0`、`@ant-design/icons >=5.0.0`、`@dnd-kit/*` 标 `optional`；图表能力由依赖 `@yuku123/z-frontend-chart` 提供（不再有 `echarts` peer） |
 | **实测消费方** | `z-lc/z-lc-admin-ui` 与 `z-lc/_frontend/z-lc-suit` 依赖 `^1.1.0`（antd `5.29.3` / `18.3.1` 与 `^6.3.3` / `^19.2.0` 两套并存）；`z-opc/bootstraps/z-opc-main-starter-frontend` 依赖 `^1.1.0` —— 三处均已按新包名走 registry。⚠️ `z-report/_frontend`（旧 README 提到的第四个消费方）**不在本工作区、manifest 里也没有**，本机无法核实 |
 | **本地预览** | `playground/`（不依赖任何后端），`npm run dev` → `http://localhost:5399` |
 | **许可证** | MIT（见 [`LICENSE`](LICENSE)） |
@@ -34,11 +37,10 @@
 
 | 能力 | 实现 | 实测细节 |
 |------|------|----------|
-| schema → 视图分发 | [`src/renderer/UniversalRenderer.tsx`](src/renderer/UniversalRenderer.tsx) | `BUILTIN_WIDGETS`：`LINE`/`BAR`/`PIE` → `ChartWidget`、`KPI` → `KpiWidget`、`TABLE` → `TableWidget`、`RAW` → `RawWidget`，与后端 6 个 `*OptionBuilder` 一一对应；`layout` 决定摆哪、`options` 决定摆什么，两边用 `widgetId` 对齐 |
-| 分发兜底 | 同上 | `_widgetType` 缺失按 `TABLE`；未注册类型落到 `ChartWidget`（后端先加了类型、引擎还没跟上时按 echarts 图表渲染，而不是白屏）；后端渲染失败没产出 option 的 widget 直接跳过，不阻塞整页 |
+| schema → 视图分发 | [`src/renderer/UniversalRenderer.tsx`](src/renderer/UniversalRenderer.tsx) | `BUILTIN_WIDGETS`：`LINE`/`BAR`/`PIE` → `VizChartWidget`（来自 `@yuku123/z-frontend-chart/react`）、`KPI` → `KpiWidget`、`TABLE` → `TableWidget`、`RAW` → `RawWidget`，与后端 6 个 `*OptionBuilder` 一一对应；`layout` 决定摆哪、`options` 决定摆什么，两边用 `widgetId` 对齐 |
+| 分发兜底 | 同上 | `_widgetType` 缺失按 `TABLE`；未注册类型落到 `VizChartWidget`（后端先加了类型、引擎还没跟上时按自研 Canvas 图表渲染，而不是白屏）；后端渲染失败没产出 option 的 widget 直接跳过，不阻塞整页 |
 | 12 栏栅格算术 | [`src/layout/grid.ts`](src/layout/grid.ts) | `GRID_COLUMNS = 12`、`ROW_H = 60`、`DEFAULT_W = 4`、`DEFAULT_H = 2`，`normalizeCell` 收敛缺项/越界坐标，`cellStyle` 把 0-based 栅格坐标换成 1-based grid-line，`totalRows` 由最深的 `y+h` 定行数 |
-| ECharts option 补全 | [`src/charts/option.ts`](src/charts/option.ts) | `buildChartOption` 把后端给的**裸 `xAxis` 数组**补成 `{type:'category'}`、缺 `yAxis` 补 value 轴，再按直角/饼图语义给 tooltip、grid、legend、`DEFAULT_PALETTE`（8 色，跟 antd 主色系对齐）；`stripRenderMeta` 剥掉 `_` 前缀的渲染器元信息，`overrides` 最后浅合并 |
-| 图表实例生命周期 | [`src/charts/useChart.ts`](src/charts/useChart.ts) | **懒加载** `import('echarts')`：只渲染 KPI/表格的接入方（z-lc 目前就没装 echarts）不会被这个 hook 拖进构建依赖；ResizeObserver + window resize 跟随容器，卸载时 dispose |
+| 图表部件（已外置） | `@yuku123/z-frontend-chart/react` 的 `VizChartWidget` | 图表引擎（自研 Canvas 2D）、ECharts 适配、option 补全与调色板全部在独立的 [`z-frontend-chart`](https://github.com/z-opc-foundation/z-frontend-chart) 仓维护；本包 `BUILTIN_WIDGETS` 的 `LINE`/`BAR`/`PIE` 与未注册类型兜底都引用它，渲染仓内已无 `charts/`、`viz/` 源码与 `echarts` 依赖 |
 | 部件共用外框 | [`src/renderer/WidgetShell.tsx`](src/renderer/WidgetShell.tsx) | 标题占固定 `HEADER_H = 34px`、内容撑满剩余空间（图表 resize 需要容器有确定高度） |
 | 大数据量护栏 | [`RawWidget`](src/renderer/widgets/RawWidget.tsx) / [`TableWidget`](src/renderer/widgets/TableWidget.tsx) | 结构树 `MAX_TREE_NODES = 400`、表格 `MAX_RENDER_ROWS = 200`，超出都截断并在界面上写明"仅展示前 N …" |
 | 字段类型注册表 | [`src/fields/registry.ts`](src/fields/registry.ts) + `definitions/` | 见下面「字段注册表」 |
@@ -55,9 +57,9 @@
 
 | 入口 | 给谁 | 出口 | 需要的 peer |
 |------|------|------|-------------|
-| `@yuku123/z-frontend-render` | z-report：schema → 看板/图表 | `UniversalRenderer`（同时是 default 出口）、`BUILTIN_WIDGETS`、四个内置部件、`WidgetShell`、`buildChartOption` / `stripRenderMeta` / `isRenderMetaKey` / `DEFAULT_PALETTE`、`useChart`、`VizChartWidget`、栅格工具、`contract/view` 全部类型 | `react` `react-dom` `antd`，图表那半另需 `echarts` |
+| `@yuku123/z-frontend-render` | z-report：schema → 看板/页面 | `UniversalRenderer`（同时是 default 出口）、`BUILTIN_WIDGETS`、`WidgetShell`、`KpiWidget` / `TableWidget` / `RawWidget`（图表部件 `VizChartWidget` 来自 `@yuku123/z-frontend-chart/react`）、栅格工具、`contract/view` 全部类型 | `react` `react-dom` `antd`（+ 依赖 `@yuku123/z-frontend-chart`） |
 | `@yuku123/z-frontend-render/fields` | z-lc：字段注册表 + 运行时值转换 | `createWorkspaceContext` / `resolveField` / `resolveEntityFields` / `readFieldValue` / `registerFieldDefinition` / `getFieldDefinition` / `listFieldDefinitions` / `buildDescriptorIndex` / `DEFAULT_DESCRIPTORS` / `systemFieldDefs` / `isSystemField` / `SYSTEM_FIELD_CODES` / `pickLabelField`、`defaults` 7 项、`coerce` 8 项、`columnRules` 3 项、`definitions/shared`（`ClampedText` / `NullCell` / `inlineKeyHandlers` / `editorFillStyle`）、`contract/field` 全部类型 | `react` `react-dom` `antd` `dayjs` `@ant-design/icons` |
-| `@yuku123/z-frontend-render/viz` | 自研零依赖图表引擎（Canvas 2D，不引 ECharts） | `VizChart`（吃同一份宽松 `ChartOption`）、`normalizeOption` / `layoutChart` / `pieLayout` / `paint` / `niceScale` / `niceStep` / `formatTick` / `formatValue` / `seriesColor` / `hitTestCartesian` / `hitTestPie` / `tooltipModel` / `DEFAULT_VIZ_THEME` 及对应类型 | 仅 `react` `react-dom`（Canvas 2D 原生，零第三方图表依赖） |
+| `@yuku123/z-frontend-chart`（独立包 / 独立仓） | 所有图表消费方：纯引擎、`/react` 自研 Canvas 组件、`/echarts` ECharts 适配 | 自研引擎（`VizChart` / `normalizeOption` / `layoutChart` / `paint` / `niceScale` / `DEFAULT_PALETTE`）、`ChartWidget` / `EChartsChart` / `useChart` / `buildChartOption`、`ChartOption` / `WidgetOption` 契约 | 根入口零 peer；`/react` 需 `react`；`/echarts` 另需可选 `echarts` |
 
 `@dnd-kit/*` 目前是**预留**：peer 里声明了、`vite.lib.config.ts` 也把它们外部化了，但 `src/` 里
 零引用 —— 拖动配置（`LayoutEditor`）还没落地，见文末待办。
@@ -161,15 +163,7 @@ z-frontend-render/
 │   │   ├── WidgetShell.tsx         # 部件共用外框
 │   │   ├── types.ts                # WidgetComponent / WidgetProps / WidgetRegistry
 │   │   └── widgets/                # ChartWidget / KpiWidget / TableWidget / RawWidget
-│   ├── charts/
-│   │   ├── option.ts         # buildChartOption / stripRenderMeta / isRenderMetaKey / DEFAULT_PALETTE
-│   │   └── useChart.ts       # echarts 实例生命周期（懒 import）
-│   ├── viz/                  # 自研零依赖图表引擎（./viz 出口）
-│   │   ├── scale.ts          # nice tick / 线性映射 / 数值格式化
-│   │   ├── model.ts          # ECharts 宽松 option → 内部归一模型
-│   │   ├── layout.ts         # 模型 → 像素几何 + 命中测试
-│   │   ├── paint.ts          # Canvas 2D 绘制 + tooltip 模型
-│   │   └── VizChart.tsx      # React 组件（Canvas + ResizeObserver + DOM tooltip）
+│   ├── renderer/widgets/     # KpiWidget / TableWidget / RawWidget（ChartWidget 已迁至 z-frontend-chart/echarts）
 │   ├── layout/grid.ts        # 12 栏栅格算术，与 z-report 后端的布局单位一致
 │   ├── fields/
 │   │   ├── index.ts  types.ts  registry.ts  defaults.ts  coerce.ts  columnRules.ts
@@ -178,7 +172,7 @@ z-frontend-render/
 │                              # + readme-claims.test.ts（README 定量主张自守卫）
 ├── playground/               # 独立调试台：Playground.tsx / main.tsx / index.html，不依赖后端
 ├── vite.config.ts            # playground 用：root = playground, port 5399
-├── vite.lib.config.ts        # 库构建用：多入口（index/fields/tree/designer/viz/materials）、ES only、peer 全部 external
+├── vite.lib.config.ts        # 库构建用：多入口（index/fields/tree/designer/materials）、ES only、peer 与图表包 external
 ├── vitest.config.ts          # environment jsdom + setupFiles src/test/setup.ts
 ├── tsconfig.json             # strict + noUnusedLocals + noUncheckedIndexedAccess + verbatimModuleSyntax
 ├── tsconfig.build.json       # emitDeclarationOnly → dist
@@ -196,7 +190,7 @@ z-frontend-render/
 |------|------|
 | 语言 | TypeScript `^5.9.3`，`strict` + `noUncheckedIndexedAccess` + `noUnusedLocals`/`noUnusedParameters` + `verbatimModuleSyntax` |
 | UI | antd（peer `>=5.29.0 \|\| ^6.0.0`，devDep `^6.3.3`）· `@ant-design/icons >=5.0.0`（可选 peer） |
-| 图表 | ECharts `^5.0.0`（可选 peer，运行时懒 import；不引类型包，`ChartOption` 是宽松形状）；另有 `/viz` 自研 Canvas 2D 引擎（`VizChart` + `VizChartWidget`，零第三方依赖，可 `widgetRenderers` 注入替换内置图表） |
+| 图表（外置） | 依赖 `@yuku123/z-frontend-chart`（独立 npm 包 / 独立仓）：自研零依赖 Canvas 2D 引擎 + ECharts 适配层；本包不再声明 `echarts` peer，也不再自带图表源码 |
 | 运行时 | React `>=18.0.0`（devDep `^19.2.0`） |
 | 日期 | dayjs `>=1.11.0`（可选 peer，只在 `/fields` 侧用到） |
 | 构建 | Vite `^6.2.0`（`build.lib` 双入口，ES only）+ `tsc` 出声明；`type: module` |
@@ -249,9 +243,9 @@ npm test           # vitest run（用例文件全在 src/**，与源码同目录
 
 - 环境是 jsdom；`src/test/setup.ts` 补 `ResizeObserver` / `matchMedia` / `scrollIntoView` / `scrollTo`
   四个 jsdom 缺的最小实现（antd 组件挂载即需要），并在每条用例前重装，因为 `restoreMocks` 只还原不删除。
-- echarts 在 `UniversalRenderer.test.tsx` 与 `deprecation.test.tsx` 里被 `vi.mock` 桩掉，
-  断言的是**喂给它的 option**（懒 import 的那条路径也照样能被拦下）；
-  `src/charts/option.test.ts` 则直接单测 `buildChartOption` 的补全与剥元信息。
+- `@yuku123/z-frontend-chart/react` 的 `VizChartWidget` 在 `UniversalRenderer.test.tsx` 与
+  `deprecation.test.tsx` 里被 `vi.mock` 桩掉，断言的是分发到的部件与喂给它的 option；
+  `buildChartOption` / `VizChart` 的全部单测随图表能力迁到独立仓 `z-frontend-chart`。
 - 其余：`src/entry.test.ts`（出口形状回归，守住 default 出口）、`renderer/UniversalRenderer.test.tsx`
   （分发与兜底）、`widgets/RawWidget.test.tsx`（截断）、`layout/grid.test.ts`（栅格算术）、
   `fields/registry.test.ts` + `fields/definitions/reference.test.tsx`（解析与 REF 候选）。
@@ -305,7 +299,7 @@ MIT，见 [`LICENSE`](LICENSE)（`package.json` 的 `license` 字段同为 MIT�
 ## 边界与待办
 
 - 不含校验：入参合法性由后端产出时保证（契约镜像文件里也不写校验）。
-- 不引 `echarts` 的类型包：`ChartOption` 是宽松形状，避免可选 peer 变成类型上的硬依赖。
+- 图表不在本包源码内：图表引擎/适配/契约归 `@yuku123/z-frontend-chart`；`ChartOption` 宽松形状由该包导出。
 - 只出 ESM：没有 CJS 产物，接入方需走 `type: module` / bundler 解析。
 - 待办：`LayoutEditor`（dnd-kit 拖动配置，需同时兼容 z-report 的 12 栏 `{x,y,w,h}` 与 z-lc 的两栏
   `{viewId,width}`）；`TableWidget` 的分页要等后端给出切片 API，目前只截前 200 行。
