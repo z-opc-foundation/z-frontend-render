@@ -1,6 +1,6 @@
 {
   "name": "@yuku123/z-frontend-render",
-  "version": "2.0.0",
+  "version": "2.0.1",
   "type": "module",
   "description": "平台共享前端渲染引擎: schema → antd 组件渲染 + 12 栏栅格布局编辑 + 字段类型注册表 (z-report / z-lc 共用)；图表能力独立在 @yuku123/z-frontend-chart",
   "main": "dist/index.js",

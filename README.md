@@ -20,8 +20,8 @@
 |------|-----|
 | **仓库** | `z-frontend-render`（TypeScript + npm 仓，不走 Maven；2026-10-11 自 z-render 更名，npm 包同步 @yuku123/render → @yuku123/z-frontend-render） |
 | **npm 包** | `@yuku123/z-frontend-render`，`type: module` |
-| **当前版本** | `2.0.0`（见 [`package.json`](package.json) 的 `version`） |
-| **registry 实测** | npmjs latest `2.0.0`，已发版本 `0.0.0-stage` / `1.1.0` / `1.4.0`–`1.4.4` / `2.0.0`（2026-12-19 发布 2.0.0，图表能力隔离至 `@yuku123/z-frontend-chart`）；**本地 `package.json` 与线上一致**。⚠️ 旧包名 `@yuku123/render` 停在 `1.0.1` —— 那是**另一个包**（2026-10-11 仓与包同日更名，见「仓库」行），别再拿它的版本号当本包的读数 |
+| **当前版本** | `2.0.1`（见 [`package.json`](package.json) 的 `version`） |
+| **registry 实测** | npmjs latest `2.0.1`，已发版本 `0.0.0-stage` / `1.1.0` / `1.4.0`–`1.4.4` / `2.0.0` / `2.0.1`（2026-12-19 发布 2.0.0，图表能力隔离至 `@yuku123/z-frontend-chart`；2026-12-20 2.0.1 跟随图表包 0.2.0 14 类图型扩展）；**本地 `package.json` 与线上一致**。⚠️ 旧包名 `@yuku123/render` 停在 `1.0.1` —— 那是**另一个包**（2026-10-11 仓与包同日更名，见「仓库」行），别再拿它的版本号当本包的读数 |
 | **发布口径** | `publishConfig.registry = https://registry.npmjs.org/` + `access: public`；`files: ["dist", "src"]`（契约镜像连源码一起上包） |
 | **入口（exports）** | `.` → `dist/index.js` / `dist/index.d.ts`；`./fields` → `dist/fields.js`（types 落 `dist/fields/index.d.ts`） |
 | **产物形态** | 只有 ESM：`vite build --config vite.lib.config.ts`（`formats: ['es']`、`target: es2020`、sourcemap）+ `tsc -p tsconfig.build.json` 出声明；**无 CJS 产物** |
@@ -152,7 +152,7 @@ ISO-8601 与 epoch 毫秒都不认。所以线格式在这里收口，不在视�
 
 ```
 z-frontend-render/
-├── package.json              # @yuku123/z-frontend-render 2.0.0：exports / files / scripts / peerDependencies
+├── package.json              # @yuku123/z-frontend-render 2.0.1：exports / files / scripts / peerDependencies
 ├── src/
 │   ├── index.ts              # 根入口 barrel（含 default 出口 = UniversalRenderer）
 │   ├── contract/
@@ -275,7 +275,7 @@ npm view @yuku123/z-frontend-render version --registry=https://registry.npmjs.or
 npm view @yuku123/z-frontend-render version --registry=https://registry.npmmirror.com # 冒烟：镜像已同步
 ```
 
-已发版本：`0.0.0-stage`、`1.1.0`、`1.4.0`–`1.4.4`、`2.0.0`（latest = `2.0.0`，2026-12-19 实测）。旧包名 `@yuku123/render` 停在 `1.0.0` / `1.0.1`
+已发版本：`0.0.0-stage`、`1.1.0`、`1.4.0`–`1.4.4`、`2.0.0`、`2.0.1`（latest = `2.0.1`，2026-12-20 实测）。旧包名 `@yuku123/render` 停在 `1.0.0` / `1.0.1`
 （2026-09-24 发布，2026-10-11 随仓更名停更）—— 那两个版本属于**另一个包**，消费方现在一律走 `@yuku123/z-frontend-render@^2.0.0`。
 三个消费方（`z-lc/z-lc-admin-ui`、`z-lc/_frontend/z-lc-suit`、`z-opc/bootstraps/z-opc-main-starter-frontend`）
 均已按 registry 依赖 `^2.0.0`，不再用 `file:` 或 workspace 直连。
