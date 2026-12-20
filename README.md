@@ -21,7 +21,7 @@
 | **仓库** | `z-frontend-render`（TypeScript + npm 仓，不走 Maven；2026-10-11 自 z-render 更名，npm 包同步 @yuku123/render → @yuku123/z-frontend-render） |
 | **npm 包** | `@yuku123/z-frontend-render`，`type: module` |
 | **当前版本** | `2.0.1`（见 [`package.json`](package.json) 的 `version`） |
-| **registry 实测** | npmjs latest `2.0.1`，已发版本 `0.0.0-stage` / `1.1.0` / `1.4.0`–`1.4.4` / `2.0.0` / `2.0.1`（2026-12-19 发布 2.0.0，图表能力隔离至 `@yuku123/z-frontend-chart`；2026-12-20 2.0.1 跟随图表包 0.2.0 14 类图型扩展）；**本地 `package.json` 与线上一致**。⚠️ 旧包名 `@yuku123/render` 停在 `1.0.1` —— 那是**另一个包**（2026-10-11 仓与包同日更名，见「仓库」行），别再拿它的版本号当本包的读数 |
+| **registry 实测** | npmjs latest `2.0.1`，已发版本 `0.0.0-stage` / `1.1.0` / `1.4.0`–`1.4.4` / `2.0.0` / `2.0.1`（2026-12-19 发布 2.0.0，图表能力隔离至 `@yuku123/z-frontend-chart`；2026-12-20 2.0.1 跟随图表包 0.2.1 14 类图型扩展与命中补齐）；**本地 `package.json` 与线上一致**。⚠️ 旧包名 `@yuku123/render` 停在 `1.0.1` —— 那是**另一个包**（2026-10-11 仓与包同日更名，见「仓库」行），别再拿它的版本号当本包的读数 |
 | **发布口径** | `publishConfig.registry = https://registry.npmjs.org/` + `access: public`；`files: ["dist", "src"]`（契约镜像连源码一起上包） |
 | **入口（exports）** | `.` → `dist/index.js` / `dist/index.d.ts`；`./fields` → `dist/fields.js`（types 落 `dist/fields/index.d.ts`） |
 | **产物形态** | 只有 ESM：`vite build --config vite.lib.config.ts`（`formats: ['es']`、`target: es2020`、sourcemap）+ `tsc -p tsconfig.build.json` 出声明；**无 CJS 产物** |
