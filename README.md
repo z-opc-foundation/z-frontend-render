@@ -289,6 +289,7 @@ npm view @yuku123/z-frontend-render version --registry=https://registry.npmmirro
 - [`_doc/001_arch/`](_doc/001_arch/) — 架构、接口、DB schema、协议、路线图
 
 ---
+- [`_doc/003_script/`](_doc/003_script/) — 脚本与工具
 
 ## 📄 License
 
