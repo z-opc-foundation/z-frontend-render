@@ -58,7 +58,7 @@ const salesView: RenderData = {
         { orderNo: 'SO-2026-0004', city: '北京', amount: 7300, paid: null },
       ],
     },
-    // RAW: 三维聚合后的任意高维结构 —— 后端对象整形语言 (z-util-expr-obj) 把二维结果
+    // RAW: 三维聚合后的任意高维结构 —— 后端对象整形语言 (z-util-expr-zlang ZShapeEngine) 把二维结果
     // group/keyBy/map 成"区域 → 汇总 + 明细"的文档, 渲染层不猜形状, 原样展开
     'raw-region': {
       _widgetType: 'RAW',

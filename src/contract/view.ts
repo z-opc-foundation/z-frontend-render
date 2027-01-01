@@ -62,7 +62,7 @@ export interface WidgetSpec {
   agg?: AggType
   filters?: WidgetFilter[]
   /**
-   * 对象整形程序 (RAW 部件): 把数据集的二维结果抬成任意高维结构, 由后端 z-util-expr-obj 执行。
+   * 对象整形程序 (RAW 部件): 把数据集的二维结果抬成任意高维结构, 由后端 z-util-expr-zlang 执行。
    * 就是一段 JSON (步骤数组或对象), 所以此处只声明为 unknown —— 前端不解释它。
    */
   shape?: unknown
