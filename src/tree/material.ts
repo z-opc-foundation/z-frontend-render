@@ -56,6 +56,14 @@ export interface EditField {
   defaultValue?: unknown
 }
 
+/** 页面运行态绑定: 表单字段与逻辑变量读写 */
+export interface MaterialRuntimeBinding {
+  getField(name: string, fallback?: unknown): unknown
+  setField(name: string, value: unknown): void
+  getVariable(name: string): unknown
+  setVariable(name: string, value: unknown): void
+}
+
 /** 物料实现: view 渲染函数 */
 export type MaterialView = (props: {
   props: Record<string, unknown>
@@ -64,6 +72,7 @@ export type MaterialView = (props: {
   slots?: Record<string, ReactNode>
   context: Record<string, unknown>
   emit?: (event: string, payload?: unknown) => void
+  runtime?: MaterialRuntimeBinding
 }) => ReactNode | null
 
 export interface MaterialDefinition {

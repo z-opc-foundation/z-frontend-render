@@ -24,7 +24,7 @@ import {
   TabletOutlined,
   UndoOutlined,
 } from '@ant-design/icons';
-import { TreeRenderer, createMaterialRegistry, type PageSchema } from '../tree';
+import { TreeRenderer, createMaterialRegistry, createPageRuntime, type PageSchema } from '../tree';
 import { MaterialPanel } from './MaterialPanel';
 import { Canvas, CANVAS_SCROLL_ID } from './Canvas';
 import { OutlinePanel } from './OutlinePanel';
@@ -136,6 +136,22 @@ export function DesignerPage({
   const excludeRef = useRef<Set<string>>(new Set());
 
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 4 } }));
+
+  const previewRuntime = useMemo(() => {
+    if (mode !== 'preview') return undefined;
+    return createPageRuntime(schema, {
+      appCode,
+      message: (type, content) => {
+        if (type === 'success') message.success(content);
+        else if (type === 'warning') message.warning(content);
+        else if (type === 'error') message.error(content);
+        else message.info(content);
+      },
+      navigate: (url) => { message.info(`跳转：${url}`); },
+      openModal: (id) => { message.info(`打开弹窗：${id}`); },
+      closeModal: (id) => { message.info(`关闭弹窗：${id}`); },
+    });
+  }, [mode, schema, appCode]);
 
   /* ---------------- 持久化：后端优先，localStorage 兜底 ---------------- */
   const storageKey = pageCode ? `z-lc:designer:${appCode}:${pageCode}` : `z-lc:designer:${appCode}`;
@@ -523,10 +539,20 @@ export function DesignerPage({
                   <TreeRenderer
                     schema={schema}
                     materials={runtimeMaterials}
-                    onEvent={(nodeId, event) => {
-                      // 预览态把事件转成提示，运行时会接到逻辑引擎
-                      // eslint-disable-next-line no-console
-                      console.info('[preview] event', nodeId, event);
+                    runtime={previewRuntime}
+                    onEvent={(nodeId, event, payload) => {
+                      if (!previewRuntime) return;
+                      void previewRuntime
+                        .executeEvent(nodeId, event, payload)
+                        .then((res) => {
+                          if (!res.handled) {
+                            // eslint-disable-next-line no-console
+                            console.info('[preview] unhandled event', nodeId, event);
+                          }
+                        })
+                        .catch((e: unknown) => {
+                          message.error(e instanceof Error ? e.message : String(e));
+                        });
                     }}
                   />
                 </div>

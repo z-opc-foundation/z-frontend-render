@@ -101,6 +101,8 @@ const NODE_FIELDS: Record<string, FieldDef[]> = {
   interfaceRequest: [
     { key: 'url', label: '接口地址', kind: 'text' },
     { key: 'method', label: '方法', kind: 'select', options: ['GET', 'POST', 'PUT', 'DELETE'] },
+    { key: 'body', label: '请求体（JSON / 表达式）', kind: 'textarea' },
+    { key: 'saveTo', label: '响应存变量', kind: 'text' },
   ],
   customScript: [{ key: 'code', label: '脚本', kind: 'textarea' }],
   setMaterialProperty: [

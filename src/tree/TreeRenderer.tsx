@@ -1,7 +1,8 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import type { ReactNode } from 'react'
 import type { PageSchema, SchemaNode } from './contract'
-import { type MaterialRegistry } from './material'
+import { type MaterialRegistry, type MaterialRuntimeBinding } from './material'
+import type { PageRuntime } from './runtime'
 import {
   type RenderPlugin,
   type RenderEngine,
@@ -20,6 +21,8 @@ export interface TreeRendererProps {
   plugins?: RenderPlugin[]
   /** 事件回调: 物料 emit 时触发 */
   onEvent?: (nodeId: string, event: string, payload?: unknown) => void
+  /** 页面运行态: 提供表单绑定、表达式求值与逻辑流执行 */
+  runtime?: PageRuntime
   className?: string
   style?: React.CSSProperties
 }
@@ -39,11 +42,18 @@ export default function TreeRenderer({
   materials,
   plugins,
   onEvent,
+  runtime,
   className,
   style,
 }: TreeRendererProps) {
   const engine = useMemo(() => createEngine(schema), [schema])
   const [ready, setReady] = useState(false)
+  const subscribe = useCallback(
+    (listener: () => void) => (runtime ? runtime.subscribe(listener) : () => undefined),
+    [runtime],
+  )
+  const getSnapshot = useCallback(() => runtime?.getVersion() ?? 0, [runtime])
+  useSyncExternalStore(subscribe, getSnapshot, getSnapshot)
 
   useEffect(() => {
     let alive = true
@@ -63,9 +73,11 @@ export default function TreeRenderer({
     return <div className={className} style={style} data-tree-renderer="empty">无根节点</div>
   }
 
+  const binding = runtime?.binding()
+
   return (
     <div className={className} style={style} data-tree-renderer="ready">
-      {renderNode(root, schema, materials, engine, onEvent, new Set())}
+      {renderNode(root, schema, materials, engine, onEvent, runtime, binding, new Set())}
     </div>
   )
 }
@@ -76,6 +88,8 @@ function renderNode(
   materials: MaterialRegistry,
   engine: RenderEngine,
   onEvent: TreeRendererProps['onEvent'],
+  runtime: PageRuntime | undefined,
+  binding: MaterialRuntimeBinding | undefined,
   visiting: Set<string>,
 ): ReactNode {
   const node = schema.elements?.[nodeId]
@@ -93,27 +107,29 @@ function renderNode(
 
   // 普通子节点
   const children = (schema.layout?.structure?.[nodeId]?.children ?? [])
-    .map((childId) => renderNode(childId, schema, materials, engine, onEvent, nextVisiting))
+    .map((childId) => renderNode(childId, schema, materials, engine, onEvent, runtime, binding, nextVisiting))
 
   // 具名插槽
   const slots: Record<string, ReactNode> = {}
   const namedSlots = schema.layout?.structure?.[nodeId]?.namedSlots ?? {}
   Object.entries(namedSlots).forEach(([slotName, ids]) => {
-    slots[slotName] = ids.map((id) => renderNode(id, schema, materials, engine, onEvent, nextVisiting))
+    slots[slotName] = ids.map((id) => renderNode(id, schema, materials, engine, onEvent, runtime, binding, nextVisiting))
   })
 
   // 注入节点上下文 (约定 key), 供给物料读写
   injectNodeContext(engine, nodeId, {}, {})
   const context = engine.getContextValues()
+  const resolvedProps = runtime ? runtime.resolveProps(nodeId) : ((node as SchemaNode).props ?? {})
 
   return (
     <div key={nodeId} data-node-id={nodeId} data-node-type={node.type}>
       {def.view({
-        props: (node as SchemaNode).props ?? {},
+        props: resolvedProps,
         nodeId,
         children,
         slots,
         context,
+        runtime: binding,
         emit: (event, payload) => onEvent?.(nodeId, event, payload),
       })}
     </div>

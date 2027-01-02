@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import dayjs, { type Dayjs } from 'dayjs';
 import {
   Button,
   Checkbox,
@@ -42,7 +43,7 @@ import {
   TagOutlined,
   UnorderedListOutlined,
 } from '@ant-design/icons';
-import type { EditField, MaterialConfig, MaterialDefinition, MaterialView } from '../../tree';
+import type { EditField, MaterialConfig, MaterialDefinition, MaterialRuntimeBinding, MaterialView } from '../../tree';
 
 /**
  * 宿主物料库：z-lc 设计器 / 运行时共用的一套物料实现（antd 渲染）。
@@ -116,6 +117,37 @@ function textValue(props: Record<string, unknown>, key = 'text'): string {
   return key === 'text' ? str(props.value) : '';
 }
 
+function fieldNameOf(props: Record<string, unknown>, nodeId: string): string {
+  const explicit = str(props.name).trim();
+  return explicit || nodeId;
+}
+
+function initialFieldValue(props: Record<string, unknown>, key = 'value'): unknown {
+  if (props.defaultValue !== undefined) return props.defaultValue;
+  return props[key];
+}
+
+function readField(
+  runtime: MaterialRuntimeBinding | undefined,
+  props: Record<string, unknown>,
+  nodeId: string,
+): unknown {
+  const name = fieldNameOf(props, nodeId);
+  const fallback = initialFieldValue(props);
+  return runtime ? runtime.getField(name, fallback) : fallback;
+}
+
+function writeField(
+  runtime: MaterialRuntimeBinding | undefined,
+  props: Record<string, unknown>,
+  nodeId: string,
+  value: unknown,
+  emit?: (event: string, payload?: unknown) => void,
+): void {
+  runtime?.setField(fieldNameOf(props, nodeId), value);
+  emit?.('onChange', value);
+}
+
 const containerView: MaterialView = ({ props, children }) => (
   <div
     className="dn-container"
@@ -175,104 +207,170 @@ const formView: MaterialView = ({ props, children }) => (
   </div>
 );
 
-const inputView: MaterialView = ({ props, context }) => (
-  <div style={{ pointerEvents: isDesign(context) ? 'none' : undefined }}>
-    {fieldShell(
-      props,
-      <Input
-        placeholder={str(props.placeholder, '请输入')}
-        value={typeof props.value === 'string' ? props.value : undefined}
-        readOnly={isDesign(context)}
-        allowClear={!isDesign(context)}
-      />,
-    )}
-  </div>
-);
+const inputView: MaterialView = ({ props, context, runtime, nodeId, emit }) => {
+  const value = readField(runtime, props, nodeId);
+  return (
+    <div style={{ pointerEvents: isDesign(context) ? 'none' : undefined }}>
+      {fieldShell(
+        props,
+        <Input
+          placeholder={str(props.placeholder, '请输入')}
+          value={value == null ? '' : String(value)}
+          readOnly={isDesign(context)}
+          allowClear={!isDesign(context)}
+          onChange={(e) => writeField(runtime, props, nodeId, e.target.value, emit)}
+        />,
+      )}
+    </div>
+  );
+};
 
-const textareaView: MaterialView = ({ props, context }) => (
-  <div style={{ pointerEvents: isDesign(context) ? 'none' : undefined }}>
-    {fieldShell(
-      props,
-      <Input.TextArea
-        rows={Number(props.rows ?? 3)}
-        placeholder={str(props.placeholder, '请输入')}
-        readOnly={isDesign(context)}
-      />,
-    )}
-  </div>
-);
+const textareaView: MaterialView = ({ props, context, runtime, nodeId, emit }) => {
+  const value = readField(runtime, props, nodeId);
+  return (
+    <div style={{ pointerEvents: isDesign(context) ? 'none' : undefined }}>
+      {fieldShell(
+        props,
+        <Input.TextArea
+          rows={Number(props.rows ?? 3)}
+          placeholder={str(props.placeholder, '请输入')}
+          value={value == null ? '' : String(value)}
+          readOnly={isDesign(context)}
+          onChange={(e) => writeField(runtime, props, nodeId, e.target.value, emit)}
+        />,
+      )}
+    </div>
+  );
+};
 
-const numberView: MaterialView = ({ props, context }) => (
-  <div style={{ pointerEvents: isDesign(context) ? 'none' : undefined }}>
-    {fieldShell(
-      props,
-      <InputNumber
-        style={{ width: '100%' }}
-        min={props.min as number | undefined}
-        max={props.max as number | undefined}
-        placeholder={str(props.placeholder, '0')}
-        readOnly={isDesign(context)}
-      />,
-    )}
-  </div>
-);
+const numberView: MaterialView = ({ props, context, runtime, nodeId, emit }) => {
+  const value = readField(runtime, props, nodeId);
+  const numeric = value == null || value === '' ? null : Number(value);
+  return (
+    <div style={{ pointerEvents: isDesign(context) ? 'none' : undefined }}>
+      {fieldShell(
+        props,
+        <InputNumber
+          style={{ width: '100%' }}
+          min={props.min as number | undefined}
+          max={props.max as number | undefined}
+          placeholder={str(props.placeholder, '0')}
+          readOnly={isDesign(context)}
+          value={numeric !== null && Number.isFinite(numeric) ? numeric : null}
+          onChange={(v) => writeField(runtime, props, nodeId, v ?? undefined, emit)}
+        />,
+      )}
+    </div>
+  );
+};
 
-const selectView: MaterialView = ({ props, context }) => (
-  <div style={{ pointerEvents: isDesign(context) ? 'none' : undefined }}>
-    {fieldShell(
-      props,
-      <Select
-        style={{ width: '100%' }}
-        placeholder={str(props.placeholder, '请选择')}
-        options={normalizeOptions(props.options)}
-        // 设计态不弹下拉（避免拖拽时被浮层挡住），运行态必须能选 ——
-        // 早前这里写死 open={false}，等于把运行态的交互一起关掉了。
-        open={isDesign(context) ? false : undefined}
-        mode={props.multiple ? 'multiple' : undefined}
-      />,
-    )}
-  </div>
-);
+const selectView: MaterialView = ({ props, context, runtime, nodeId, emit }) => {
+  const value = readField(runtime, props, nodeId);
+  const multiple = Boolean(props.multiple);
+  const selectValue = multiple
+    ? (Array.isArray(value) ? value : [])
+    : (value == null || value === '' ? undefined : value);
+  return (
+    <div style={{ pointerEvents: isDesign(context) ? 'none' : undefined }}>
+      {fieldShell(
+        props,
+        <Select
+          style={{ width: '100%' }}
+          placeholder={str(props.placeholder, '请选择')}
+          options={normalizeOptions(props.options)}
+          // 设计态不弹下拉（避免拖拽时被浮层挡住），运行态必须能选 ——
+          // 早前这里写死 open={false}，等于把运行态的交互一起关掉了。
+          open={isDesign(context) ? false : undefined}
+          mode={multiple ? 'multiple' : undefined}
+          value={selectValue}
+          onChange={(v) => writeField(runtime, props, nodeId, v, emit)}
+        />,
+      )}
+    </div>
+  );
+};
 
-const radioView: MaterialView = ({ props, context }) => (
-  <div style={{ pointerEvents: isDesign(context) ? 'none' : undefined }}>
-    {fieldShell(
-      props,
-      <Radio.Group options={normalizeOptions(props.options)} value={props.value as string | undefined} />,
-      { inline: true },
-    )}
-  </div>
-);
+const radioView: MaterialView = ({ props, context, runtime, nodeId, emit }) => {
+  const value = readField(runtime, props, nodeId);
+  return (
+    <div style={{ pointerEvents: isDesign(context) ? 'none' : undefined }}>
+      {fieldShell(
+        props,
+        <Radio.Group
+          options={normalizeOptions(props.options)}
+          value={value == null ? undefined : (value as string)}
+          onChange={(e) => writeField(runtime, props, nodeId, e.target.value, emit)}
+        />,
+        { inline: true },
+      )}
+    </div>
+  );
+};
 
-const checkboxView: MaterialView = ({ props, context }) => (
-  <div style={{ pointerEvents: isDesign(context) ? 'none' : undefined }}>
-    {fieldShell(
-      props,
-      <Checkbox.Group options={normalizeOptions(props.options)} value={props.value as string[] | undefined} />,
-      { inline: true },
-    )}
-  </div>
-);
+const checkboxView: MaterialView = ({ props, context, runtime, nodeId, emit }) => {
+  const value = readField(runtime, props, nodeId);
+  return (
+    <div style={{ pointerEvents: isDesign(context) ? 'none' : undefined }}>
+      {fieldShell(
+        props,
+        <Checkbox.Group
+          options={normalizeOptions(props.options)}
+          value={Array.isArray(value) ? (value as string[]) : []}
+          onChange={(v) => writeField(runtime, props, nodeId, v, emit)}
+        />,
+        { inline: true },
+      )}
+    </div>
+  );
+};
 
-const dateView: MaterialView = ({ props, context }) => {
+const dateView: MaterialView = ({ props, context, runtime, nodeId, emit }) => {
+  const format = str(props.format, 'YYYY-MM-DD') || 'YYYY-MM-DD';
+  const value = readField(runtime, props, nodeId);
+  let parsed: Dayjs | null = null;
+  if (typeof value === 'string' && value) {
+    const d = dayjs(value);
+    if (d.isValid()) parsed = d;
+  } else if (typeof value === 'number') {
+    parsed = dayjs(value);
+  }
   const control = isDesign(context) ? (
     <Input
       readOnly
       placeholder={str(props.placeholder, '请选择日期')}
+      value={value == null ? '' : String(value)}
       suffix={<CalendarOutlined style={{ color: '#bfbfbf' }} />}
     />
   ) : (
-    <DatePicker style={{ width: '100%' }} placeholder={str(props.placeholder, '请选择日期')} />
+    <DatePicker
+      style={{ width: '100%' }}
+      placeholder={str(props.placeholder, '请选择日期')}
+      format={format}
+      value={runtime ? parsed : undefined}
+      onChange={(d) => {
+        const formatted = d ? d.format(format) : '';
+        writeField(runtime, props, nodeId, formatted, emit);
+      }}
+    />
   );
   return fieldShell(props, control);
 };
 
-const switchView: MaterialView = ({ props, context }) => (
-  <div className="dn-switch-row" style={{ pointerEvents: isDesign(context) ? 'none' : undefined }}>
-    <span className="dn-switch-row__label">{str(props.label, '开关')}</span>
-    <Switch size="small" checked={Boolean(props.checked)} />
-  </div>
-);
+const switchView: MaterialView = ({ props, context, runtime, nodeId, emit }) => {
+  const value = readField(runtime, props, nodeId);
+  const checked = runtime ? Boolean(value) : Boolean(props.checked);
+  return (
+    <div className="dn-switch-row" style={{ pointerEvents: isDesign(context) ? 'none' : undefined }}>
+      <span className="dn-switch-row__label">{str(props.label, '开关')}</span>
+      <Switch
+        size="small"
+        checked={checked}
+        disabled={isDesign(context)}
+        onChange={(v) => writeField(runtime, props, nodeId, v, emit)}
+      />
+    </div>
+  );
+};
 
 const uploadView: MaterialView = ({ props, context }) => (
   <div style={{ pointerEvents: isDesign(context) ? 'none' : undefined }}>
@@ -285,18 +383,36 @@ const uploadView: MaterialView = ({ props, context }) => (
   </div>
 );
 
-const rateView: MaterialView = ({ props }) => (
-  <div className="dn-inline-row">
-    <span className="dn-inline-row__label">{str(props.label, '评分')}</span>
-    <Rate count={Number(props.count ?? 5)} defaultValue={Number(props.value ?? 3)} disabled />
-  </div>
-);
+const rateView: MaterialView = ({ props, context, runtime, nodeId, emit }) => {
+  const value = Number(readField(runtime, props, nodeId) ?? props.value ?? 3);
+  return (
+    <div className="dn-inline-row">
+      <span className="dn-inline-row__label">{str(props.label, '评分')}</span>
+      <Rate
+        count={Number(props.count ?? 5)}
+        value={Number.isFinite(value) ? value : 0}
+        disabled={isDesign(context) || !runtime}
+        onChange={(v) => writeField(runtime, props, nodeId, v, emit)}
+      />
+    </div>
+  );
+};
 
-const sliderView: MaterialView = ({ props }) => (
-  <div style={{ padding: '0 4px' }}>
-    {fieldShell(props, <Slider defaultValue={Number(props.value ?? 40)} disabled={false} />)}
-  </div>
-);
+const sliderView: MaterialView = ({ props, context, runtime, nodeId, emit }) => {
+  const value = Number(readField(runtime, props, nodeId) ?? props.value ?? 40);
+  return (
+    <div style={{ padding: '0 4px' }}>
+      {fieldShell(
+        props,
+        <Slider
+          value={Number.isFinite(value) ? value : 0}
+          disabled={isDesign(context)}
+          onChange={(v) => writeField(runtime, props, nodeId, v, emit)}
+        />,
+      )}
+    </div>
+  );
+};
 
 const textView: MaterialView = ({ props }) => (
   <div
