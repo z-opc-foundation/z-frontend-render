@@ -17,10 +17,18 @@ export interface RuntimeRequest {
 
 export type RuntimeRequestHandler = (req: RuntimeRequest) => Promise<unknown> | unknown
 
+export type RuntimeHeaderValue = string | number | null | undefined
+export type RuntimeHeaders = Record<string, RuntimeHeaderValue> | (() => Record<string, RuntimeHeaderValue>)
+
+export interface FetchRequestOptions {
+  headers?: RuntimeHeaders
+}
+
 export interface PageRuntimeOptions {
   appCode?: string
   request?: RuntimeRequestHandler
   fetchImpl?: typeof fetch
+  headers?: RuntimeHeaders
   script?: (code: string, vars: Record<string, unknown>) => unknown
   message?: (type: string, content: string) => void
   navigate?: (url: string) => void
@@ -242,7 +250,20 @@ export function resolveDeep(value: unknown, ctx: EvalContext, props?: Record<str
   return value
 }
 
-export function createFetchRequest(fetchImpl?: typeof fetch): RuntimeRequestHandler {
+function normalizeHeaders(source?: RuntimeHeaders): Record<string, string> {
+  if (!source) return {}
+  const raw = typeof source === 'function' ? source() : source
+  const out: Record<string, string> = {}
+  Object.entries(raw ?? {}).forEach(([k, v]) => {
+    if (v !== undefined && v !== null && v !== '') out[k] = String(v)
+  })
+  return out
+}
+
+export function createFetchRequest(
+  fetchImpl?: typeof fetch,
+  options: FetchRequestOptions = {},
+): RuntimeRequestHandler {
   return async (req) => {
     const impl = fetchImpl ?? (typeof fetch === 'function' ? fetch : undefined)
     if (!impl) throw new Error('当前环境没有 fetch，无法发起接口请求')
@@ -255,7 +276,11 @@ export function createFetchRequest(fetchImpl?: typeof fetch): RuntimeRequestHand
       })
       body = undefined
     }
-    const headers: Record<string, string> = { ...DEFAULT_HEADERS, ...req.headers }
+    const headers: Record<string, string> = {
+      ...DEFAULT_HEADERS,
+      ...normalizeHeaders(options.headers),
+      ...req.headers,
+    }
     let payload: string | undefined
     if (body !== undefined && body !== null) {
       if (!Object.keys(headers).some((h) => h.toLowerCase() === 'content-type')) {
@@ -711,7 +736,9 @@ export class PageRuntime {
         headersRaw = undefined
         const rawBody = props.body !== undefined ? props.body : props.data
         const body = rawBody === undefined ? undefined : evalProps(rawBody)
-        const handler = this.options.request ?? createFetchRequest(this.options.fetchImpl)
+        const handler =
+          this.options.request ??
+          createFetchRequest(this.options.fetchImpl, { headers: this.options.headers })
         const res = await handler({ url, method, headers, body })
         const saveTo = strVal('saveTo')
         if (saveTo) ctx.globals[saveTo] = res

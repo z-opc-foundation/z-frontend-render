@@ -216,6 +216,37 @@ describe('请求器', () => {
     const handler = createFetchRequest(fetchImpl as unknown as typeof fetch)
     await expect(handler({ url: '/api/x', method: 'POST', headers: {}, body: {} })).rejects.toThrow('参数错误')
   })
+
+  it('注入动态请求头并在发起请求时取最新值', async () => {
+    const fetchImpl = vi.fn().mockResolvedValue({
+      status: 200,
+      ok: true,
+      text: async () => JSON.stringify({ success: true, data: null }),
+    })
+    let token = 'first'
+    const handler = createFetchRequest(fetchImpl as unknown as typeof fetch, {
+      headers: () => ({
+        Authorization: `Bearer ${token}`,
+        'X-User-Id': 7,
+        'X-Empty': undefined,
+      }),
+    })
+
+    await handler({ url: '/api/x', method: 'POST', headers: { 'X-Trace': 't1' }, body: {} })
+    token = 'second'
+    await handler({ url: '/api/x', method: 'GET', headers: {} })
+
+    const first = fetchImpl.mock.calls[0]![1] as RequestInit
+    const second = fetchImpl.mock.calls[1]![1] as RequestInit
+    expect(first.headers).toMatchObject({
+      Accept: 'application/json',
+      Authorization: 'Bearer first',
+      'X-User-Id': '7',
+      'X-Trace': 't1',
+    })
+    expect(first.headers).not.toHaveProperty('X-Empty')
+    expect(second.headers).toMatchObject({ Authorization: 'Bearer second' })
+  })
 })
 
 describe('TreeRenderer 运行态表单绑定', () => {
